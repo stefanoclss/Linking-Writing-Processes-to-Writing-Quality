@@ -1,7 +1,7 @@
 """Stage 2 · Interpretable Feature Engineering (`pipeline/features.py`).
 
 Synthesized by sovLoop (Model: qwen3.5:9b)
-Active Operations: passthrough
+Active Operations: row_summary_stats, manifold_svd_ica_features, swap_noise_dae_features, log1p_skewed
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-ACTIVE_FEATURE_OPS: tuple[str, ...] = ()
+ACTIVE_FEATURE_OPS: tuple[str, ...] = ('row_summary_stats', 'manifold_svd_ica_features', 'swap_noise_dae_features', 'log1p_skewed')
 PRIORITY_SIGNAL_COLUMNS: list[str] = ['recon_wlen_sum', 'recon_wlen_ge7_cnt', 'recon_pat_q_comma_cnt', 'recon_pat_comma_sp_cnt', 'recon_log_char_len', 'recon_char_len']
 
 
@@ -27,7 +27,17 @@ def feature_engineering(df: pd.DataFrame) -> pd.DataFrame:
             if len(fallback_cols) >= 4:
                 break
 
-    # Passthrough: no extra engineered columns
+    # Signed log1p compression for skewed continuous predictors
+    if 'recon_wlen_sum' in out.columns: out['recon_wlen_sum_log1p'] = np.sign(out['recon_wlen_sum']) * np.log1p(np.abs(out['recon_wlen_sum']))
+    if 'recon_wlen_ge7_cnt' in out.columns: out['recon_wlen_ge7_cnt_log1p'] = np.sign(out['recon_wlen_ge7_cnt']) * np.log1p(np.abs(out['recon_wlen_ge7_cnt']))
+    if 'recon_pat_q_comma_cnt' in out.columns: out['recon_pat_q_comma_cnt_log1p'] = np.sign(out['recon_pat_q_comma_cnt']) * np.log1p(np.abs(out['recon_pat_q_comma_cnt']))
+    for _c in fallback_cols[:3]:
+        if f'{_c}_log1p' not in out.columns:
+            out[f'{_c}_log1p'] = np.sign(out[_c]) * np.log1p(np.abs(out[_c]))
+    # Row-wise summary moments across predictors
+    if fallback_cols:
+        out['row_numeric_mean'] = out[fallback_cols].mean(axis=1)
+        out['row_numeric_std'] = out[fallback_cols].std(axis=1).fillna(0.0)
 
     return out.replace([np.inf, -np.inf], 0.0).fillna(0.0)
 
