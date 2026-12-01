@@ -1,7 +1,7 @@
 """Stage 2 · Interpretable Feature Engineering (`pipeline/features.py`).
 
 Synthesized by sovLoop (Model: qwen3.5:9b)
-Active Operations: row_summary_stats, manifold_svd_ica_features, swap_noise_dae_features, log1p_skewed
+Active Operations: log1p_skewed, manifold_svd_ica_features, row_summary_stats, nonlinear_squares
 """
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-ACTIVE_FEATURE_OPS: tuple[str, ...] = ('row_summary_stats', 'manifold_svd_ica_features', 'swap_noise_dae_features', 'log1p_skewed')
+ACTIVE_FEATURE_OPS: tuple[str, ...] = ('log1p_skewed', 'manifold_svd_ica_features', 'row_summary_stats', 'nonlinear_squares')
 PRIORITY_SIGNAL_COLUMNS: list[str] = ['recon_wlen_sum', 'recon_wlen_ge7_cnt', 'recon_pat_q_comma_cnt', 'recon_pat_comma_sp_cnt', 'recon_log_char_len', 'recon_char_len']
 
 
@@ -34,6 +34,9 @@ def feature_engineering(df: pd.DataFrame) -> pd.DataFrame:
     for _c in fallback_cols[:3]:
         if f'{_c}_log1p' not in out.columns:
             out[f'{_c}_log1p'] = np.sign(out[_c]) * np.log1p(np.abs(out[_c]))
+    # Quadratic non-linear basis expansion
+    for _c in fallback_cols[:3]:
+        out[f'{_c}_squared'] = np.square(out[_c]).clip(0.0, 50.0)
     # Row-wise summary moments across predictors
     if fallback_cols:
         out['row_numeric_mean'] = out[fallback_cols].mean(axis=1)
